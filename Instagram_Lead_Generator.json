@@ -1,0 +1,139 @@
+{
+  "name": "Instagram Lead Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Instagram Lead Generator",
+        "formDescription": "Enter a keyword and a location. Matching public Instagram search results are saved to Google Sheets.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "What are you Looking for Automated ",
+              "placeholder": "SEARCH KEYword "
+            },
+            {
+              "fieldLabel": "LOcation ",
+              "placeholder": "Location "
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -240,
+        16
+      ],
+      "id": "b9ca7e4f-a826-47c9-96ed-568005ed1a00",
+      "name": "On form submission"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n    \"chatGptSearch\": {\n        \"enableChatGpt\": false\n    },\n    \"copilotSearch\": {\n        \"enableCopilot\": false\n    },\n    \"focusOnPaidAds\": false,\n    \"forceExactMatch\": false,\n    \"geminiSearch\": {\n        \"enableGemini\": false\n    },\n    \"includeIcons\": false,\n    \"includeUnfilteredResults\": false,\n    \"maxPagesPerQuery\": 2,\n    \"maximumLeadsEnrichmentRecords\": 0,\n    \"mobileResults\": false,\n    \"perplexitySearch\": {\n        \"enablePerplexity\": false,\n        \"returnImages\": false,\n        \"returnRelatedQuestions\": false\n    },\n    \"queries\": \"site:instagram.com \\\"{{ $json['What are you Looking for Automated '] }}\\\" {{ $json['LOcation '] }}\",\n    \"saveHtml\": false,\n    \"saveHtmlToKeyValueStore\": true,\n    \"verifyLeadsEnrichmentEmails\": false\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -16,
+        16
+      ],
+      "id": "1bd001a4-7ae9-42bf-beeb-f748f3849134",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst output = [];\n\nfor (const item of $input.all()) {\n  for (const r of item.json.organicResults || []) {\n    const url = (r.url || '').split('?')[0];\n    if (!url.includes('instagram.com/')) continue; // skip YouTube etc.\n\n    const username = (r.websiteTitle || '').split('·')[1]?.trim() || '';\n    const key = username || url; // one lead per account\n    if (seen.has(key)) continue;\n    seen.add(key);\n\n    const info = r.displayedUrl || '';\n\n    output.push({\n      json: {\n        username,\n        title: r.title || '',\n        description: (r.description || '').replace(/Read more$/, '').trim(),\n        type: url.includes('/reel/') ? 'reel' : url.includes('/p/') ? 'post' : 'other',\n        likes: info.match(/([\\d.,]+K?\\+?)\\s+likes?/)?.[1] || '',\n        posted: info.match(/\\d+\\s+\\w+\\s+ago/)?.[0] || '',\n        url,\n      },\n    });\n  }\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        16
+      ],
+      "id": "ac9868a8-8026-48bc-b753-81299f9ac69f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        432,
+        16
+      ],
+      "id": "12a06160-7702-4ae0-9cb3-e8bafb7b54f9",
+      "name": "Append row in sheet"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
